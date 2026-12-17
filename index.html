@@ -449,7 +449,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
 })();
 </script>
 <header>
-<h1>Permissões SST <span class="version-badge">v11</span><button class="btn-tutorial" id="mkTutorialBtn" type="button" aria-haspopup="dialog" title="Tutorial em vídeo">▶ Aprenda comigo</button></h1>
+<h1>Permissões SST <span class="version-badge">v12</span><button class="btn-tutorial" id="mkTutorialBtn" type="button" aria-haspopup="dialog" title="Tutorial em vídeo">▶ Aprenda comigo</button></h1>
 <p>1 Escavação · 2 DDS · 3 Içamento — confira as folhas, assine e baixe o PDF completo.</p>
 </header>
 <main>
@@ -1262,5 +1262,90 @@ if("serviceWorker" in navigator){
 </script>
 <script>window.MK_FACE_AUTH={system:"permissoes-sst",systemName:"Permissões SST",alwaysShow:true}</script>
 <script src="mk-face-auth.js" defer></script>
+
+<script>/* ===== TEMPO REAL v12: trava/login da Central sem recarregar =====
+   Polling de 4s somente com a tela visivel + foco/visibility/pageshow/online.
+   Nao mexe no documento local nem nas assinaturas deste aparelho, nao rouba
+   foco e so muda a tela do portao quando a trava muda ou o acesso e revogado.
+   Login, senha, facial e permissoes preservados. */
+(function(){
+"use strict";
+var APP="permissoes-sst", SB_URL="https://pxgseazqbdsiqinrosio.supabase.co", SB_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InB4Z3NlYXpxYmRzaXFpbnJvc2lvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5MTMwNzksImV4cCI6MjExMjQ4OTA3OX0.D00byY4-gl_cq_DErYjOj2E335kQTkjDSz4e8VXgTPo", MOSTRAR_IND=true;
+var SES="mk-sessao-"+APP, TRAVA="mk-trava-"+APP;
+var ocupado=false, ultimoTravado=null, agendado=null;
+function $(id){return document.getElementById(id)}
+function ls(k){try{var v=localStorage.getItem(k);return v?JSON.parse(v):null}catch(e){return null}}
+function hora(){return new Date().toLocaleTimeString("pt-BR")}
+function ind(txt,cor){
+  if(!MOSTRAR_IND)return;
+  var el=$("mkSyncStatus");
+  if(!el){
+    el=document.createElement("span");el.id="mkSyncStatus";el.setAttribute("aria-live","polite");
+    el.title="Trava e login conferidos com a Central. O documento e as assinaturas ficam neste aparelho.";
+    el.style.cssText="display:inline-block;margin-left:8px;font-size:12px;font-weight:800;vertical-align:middle";
+    var ref=document.querySelector(".version-badge");
+    if(ref&&ref.parentNode)ref.parentNode.insertBefore(el,ref.nextSibling);else document.body.appendChild(el);
+  }
+  el.textContent=txt;el.style.color=cor||"";
+}
+function mostrarPortao(id){
+  var g=$("mk-gate");if(!g)return;g.style.display="";
+  ["mk-gate-check","mk-gate-locked","mk-gate-login","mk-gate-forgot"].forEach(function(x){
+    var e=$(x);if(e)e.style.display=(x===id?"":"none");
+  });
+}
+function esconderPortao(){var g=$("mk-gate");if(g)g.style.display="none"}
+function sessao(){var s=ls(SES);return (s&&s.nome&&s.exp&&Date.now()<s.exp)?s:null}
+function temSistema(sis){return String(sis||"").split(",").map(function(x){return x.trim()}).indexOf(APP)!==-1}
+function cab(){return {apikey:SB_KEY,Authorization:"Bearer "+SB_KEY}}
+async function ciclo(){
+  if(ocupado||document.visibilityState==="hidden")return;
+  ocupado=true;
+  try{
+    var r=await fetch(SB_URL+"/rest/v1/sistemas?codigo=eq."+encodeURIComponent(APP)+"&select=travado",{headers:cab(),cache:"no-store"});
+    if(!r.ok)throw new Error("http "+r.status);
+    var rows=await r.json();
+    var travado=!!(rows&&rows[0]&&rows[0].travado===true);
+    /* Logins ativos sem hash de senha: so existencia, sistema e admin. */
+    var r2=await fetch(SB_URL+"/rest/v1/logins?ativo=eq.true&select=login,sistemas,admin",{headers:cab(),cache:"no-store"});
+    if(!r2.ok)r2=await fetch(SB_URL+"/rest/v1/logins?ativo=eq.true&select=login,sistemas",{headers:cab(),cache:"no-store"});
+    if(!r2.ok)throw new Error("http "+r2.status);
+    var logins=await r2.json();if(!Array.isArray(logins))logins=[];
+    var temLogin=logins.some(function(x){return temSistema(x.sistemas)});
+    try{localStorage.setItem(TRAVA,JSON.stringify({travado:travado,temLogin:temLogin,ts:Date.now()}))}catch(e){}
+    var s=sessao();
+    if(travado){
+      if(ultimoTravado!==true)mostrarPortao("mk-gate-locked");
+    }else if(s){
+      var meu=String(s.login||"").trim().toLowerCase();
+      var reg=null;
+      for(var i=0;i<logins.length;i++){if(String(logins[i].login||"").trim().toLowerCase()===meu){reg=logins[i];break}}
+      var ok=reg?(reg.admin===true||meu==="claudinho"||temSistema(reg.sistemas)):(meu==="claudinho");
+      if(ok)esconderPortao();
+      else{
+        try{localStorage.removeItem(SES)}catch(e){}
+        if(temLogin)mostrarPortao("mk-gate-login");else esconderPortao();
+      }
+    }else if(ultimoTravado===true){
+      /* Acabou de destravar na Central: volta sem recarregar a pagina. */
+      if(temLogin)mostrarPortao("mk-gate-login");else esconderPortao();
+    }
+    ultimoTravado=travado;
+    ind("● Sincronizado "+hora(),"#22c55e");
+  }catch(e){
+    ind("● Sem internet — tentando de novo","#f59e0b");
+  }
+  ocupado=false;
+}
+function agora(){if(agendado)clearTimeout(agendado);agendado=setTimeout(ciclo,250)}
+setInterval(ciclo,4000);
+setTimeout(ciclo,1200);
+window.addEventListener("focus",agora);
+window.addEventListener("pageshow",agora);
+window.addEventListener("online",agora);
+window.addEventListener("offline",function(){ind("● Sem internet — tentando de novo","#f59e0b")});
+document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")agora()});
+})();
+</script>
 </body>
 </html>
