@@ -1,6 +1,6 @@
-// Service Worker v7 — Permissões SST
-var CACHE = "permissoes-sst-v7";
-var FILES = ["./", "index.html", "manifest.json", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "icon-180.png",
+// Service Worker v8 — Permissões SST
+var CACHE = "permissoes-sst-v8";
+var FILES = ["./", "index.html","mk-face-auth.js", "manifest.json", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "icon-180.png",
 "folhas/esc-1.jpg","folhas/esc-2.jpg","folhas/esc-3.jpg","folhas/ica-1.jpg","folhas/ica-2.jpg",
 "folhas/ddsA-2.jpg","folhas/ddsB-4.jpg","folhas/ddsC-5.jpg","folhas/ddsD-6.jpg","folhas/ddsE-8.jpg", "tutorial-permissoes-sst.mp4"];
 self.addEventListener("install", function(e){ e.waitUntil(caches.open(CACHE).then(function(c){ return Promise.all(FILES.map(function(f){ return c.add(new Request(f, { cache: "reload" })).catch(function(){ return null; }); })); }).then(function(){ return self.skipWaiting(); })); });
