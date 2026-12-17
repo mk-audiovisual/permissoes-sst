@@ -110,6 +110,18 @@ summary{font-weight:bold;cursor:pointer;padding:10px 0}
 .part{border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:10px}
 .part .grid{grid-template-columns:1fr 1fr}
 .part .full{grid-column:1/-1}
+.part-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}
+.part-toggle{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:8px 4px;border:none;background:transparent;color:var(--text);font-size:15px;font-weight:800;text-align:left;cursor:pointer;touch-action:manipulation}
+.part-toggle .chev{flex:0 0 auto;font-size:14px;color:var(--muted)}
+.part-toggle .pname{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.part-toggle .psig{flex:0 0 auto;color:var(--ok);font-size:13px;font-weight:800}
+.part-head .btn{width:auto;margin-top:0;white-space:nowrap}
+.part-body{margin-top:10px}
+.part-toolbar{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0 12px}
+.part-toolbar .btn{margin-top:0}
+.part-section-head{display:flex;align-items:center;gap:10px}
+.part-section-head h2{flex:1;margin-bottom:0}
+.part-section-head .btn{width:auto;margin-top:0;white-space:nowrap}
 .sigok{color:var(--ok);font-weight:bold;font-size:13px}
 .signo{color:var(--muted);font-size:13px}
 .sheetwrap{margin-top:12px}
@@ -449,7 +461,7 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
 })();
 </script>
 <header>
-<h1>Permissões SST <span class="version-badge">v15</span><button class="btn-tutorial" id="mkTutorialBtn" type="button" aria-haspopup="dialog" title="Tutorial em vídeo">▶ Aprenda comigo</button></h1>
+<h1>Permissões SST <span class="version-badge">v16</span><button class="btn-tutorial" id="mkTutorialBtn" type="button" aria-haspopup="dialog" title="Tutorial em vídeo">▶ Aprenda comigo</button></h1>
 <p>1 Escavação · 2 DDS · 3 Içamento — confira as folhas, assine e baixe o PDF completo.</p>
 </header>
 <main>
@@ -484,10 +496,19 @@ try { main(); } catch(e){ try { liberar(); } catch(e2){} }
 </section>
 
 <section class="card">
+<div class="part-section-head">
 <h2>👷 Participantes (<span id="totalPart">0</span>/25)</h2>
-<p class="hint">A mesma lista sai na Escavação e no DDS. Cada um toca em <b>Assinar</b> e assina com o dedo. Assinatura nunca é reaproveitada de outro dia.</p>
+<button class="btn sec small" id="btnTogglePartSection" type="button" aria-expanded="true" aria-controls="partSectionBody">Recolher seção ▲</button>
+</div>
+<div id="partSectionBody">
+<p class="hint">A mesma lista sai na Escavação e no DDS. Cada um toca em <b>Assinar</b> e assina com o dedo. Assinatura nunca é reaproveitada de outro dia. Toque no nome para abrir função, empresa e remover.</p>
+<div class="part-toolbar">
+<button class="btn sec small" id="btnCollapseAllPart" type="button">▲ Recolher todos</button>
+<button class="btn sec small" id="btnExpandAllPart" type="button">▼ Expandir todos</button>
+</div>
 <div id="partList"></div>
 <button class="btn sec" id="btnAddPart">➕ Adicionar participante</button>
+</div>
 <datalist id="funcoes">
 <option value="Ajudante"></option><option value="Líbero"></option><option value="Encarregado"></option>
 <option value="Operador"></option><option value="Pedreiro"></option><option value="Encanador"></option>
@@ -1077,42 +1098,89 @@ function statusResp(){
 $("sigRespEm").onclick=function(){abrirAssinatura("Responsável pela emissão",function(url){S.respEm.assinatura=url;salvar();statusResp();renderPrevia();});};
 $("sigRespLib").onclick=function(){abrirAssinatura("Responsável pela liberação",function(url){S.respLib.assinatura=url;salvar();statusResp();renderPrevia();});};
 
-/* ===== Participantes ===== */
+/* ===== Participantes (v16: recolher/expandir) =====
+   Estado de abertura fica só na tela (Set por objeto do participante):
+   nao entra nos dados salvos, nao mexe em nome/funcao/empresa/assinatura.
+   Padrao: secao aberta, cada participante recolhido mostrando nome + Assinar. */
+var partExpandidos=new Set();
+var partSecaoAberta=true;
 function renderParticipantes(){
  $("totalPart").textContent=String(S.participantes.length);
  var box=$("partList");box.innerHTML="";
  S.participantes.forEach(function(p,i){
+  var aberto=partExpandidos.has(p);
   var d=document.createElement("div");d.className="part";
-  d.innerHTML='<div class="grid">'+
-   '<div class="full"><label>Nome '+(i+1)+'</label><input data-k="nome"></div>'+
-   '<div><label>Função</label><input data-k="funcao" list="funcoes"></div>'+
-   '<div><label>Empresa</label><input data-k="empresa"></div></div>';
-  d.querySelectorAll("input").forEach(function(inp){
-   inp.value=p[inp.dataset.k]||"";
-   inp.addEventListener("input",function(){p[inp.dataset.k]=inp.value;salvar();renderPrevia();});
-  });
-  var row=document.createElement("div");row.className="btnrow";
-  var bSig=document.createElement("button");bSig.className="btn sec small";
+  var head=document.createElement("div");head.className="part-head";
+  var bToggle=document.createElement("button");bToggle.type="button";bToggle.className="part-toggle";
+  bToggle.setAttribute("aria-expanded",aberto?"true":"false");
+  bToggle.setAttribute("aria-controls","partBody-"+i);
+  bToggle.title=aberto?"Recolher participante":"Expandir participante";
+  var chev=document.createElement("span");chev.className="chev";chev.textContent=aberto?"▲":"▼";
+  var pname=document.createElement("span");pname.className="pname";
+  pname.textContent=(i+1)+". "+(p.nome||("Nome "+(i+1)+" — sem nome"));
+  bToggle.appendChild(chev);bToggle.appendChild(pname);
+  if(p.assinatura){var psig=document.createElement("span");psig.className="psig";psig.textContent="✔ assinado";bToggle.appendChild(psig);}
+  bToggle.onclick=function(){
+   if(partExpandidos.has(p))partExpandidos.delete(p);else partExpandidos.add(p);
+   renderParticipantes();
+  };
+  var bSig=document.createElement("button");bSig.type="button";bSig.className="btn sec small";
   bSig.textContent=p.assinatura?"✍️ Assinar de novo ✔":"✍️ Assinar";
   bSig.onclick=function(){
    abrirAssinatura(p.nome||("Participante "+(i+1)),function(url){
     p.assinatura=url;salvar();renderParticipantes();renderPrevia();
    });
   };
-  var bDel=document.createElement("button");bDel.className="btn sec small";
-  bDel.textContent="🗑️ Remover";
-  bDel.onclick=function(){
-   S.participantes.splice(i,1);salvar();renderParticipantes();renderPrevia();
-  };
-  row.appendChild(bSig);row.appendChild(bDel);d.appendChild(row);
+  head.appendChild(bToggle);head.appendChild(bSig);d.appendChild(head);
+  if(aberto){
+   var body=document.createElement("div");body.className="part-body";body.id="partBody-"+i;
+   body.innerHTML='<div class="grid">'+
+    '<div class="full"><label>Nome '+(i+1)+'</label><input data-k="nome"></div>'+
+    '<div><label>Função</label><input data-k="funcao" list="funcoes"></div>'+
+    '<div><label>Empresa</label><input data-k="empresa"></div></div>';
+   body.querySelectorAll("input").forEach(function(inp){
+    inp.value=p[inp.dataset.k]||"";
+    inp.addEventListener("input",function(){
+     p[inp.dataset.k]=inp.value;salvar();renderPrevia();
+     if(inp.dataset.k==="nome")pname.textContent=(i+1)+". "+(p.nome||("Nome "+(i+1)+" — sem nome"));
+    });
+   });
+   var row=document.createElement("div");row.className="btnrow";row.style.marginTop="10px";
+   var bDel=document.createElement("button");bDel.type="button";bDel.className="btn sec small";
+   bDel.textContent="🗑️ Remover";
+   bDel.onclick=function(){
+    partExpandidos.delete(p);
+    S.participantes.splice(i,1);salvar();renderParticipantes();renderPrevia();
+   };
+   var bRec=document.createElement("button");bRec.type="button";bRec.className="btn sec small";
+   bRec.textContent="▲ Recolher";
+   bRec.onclick=function(){partExpandidos.delete(p);renderParticipantes();};
+   row.appendChild(bRec);row.appendChild(bDel);body.appendChild(row);
+   d.appendChild(body);
+  }
   box.appendChild(d);
  });
  $("btnAddPart").disabled=S.participantes.length>=25;
 }
+$("btnTogglePartSection").onclick=function(){
+ partSecaoAberta=!partSecaoAberta;
+ $("partSectionBody").style.display=partSecaoAberta?"":"none";
+ this.setAttribute("aria-expanded",partSecaoAberta?"true":"false");
+ this.textContent=partSecaoAberta?"Recolher seção ▲":"Expandir seção ▼";
+};
+$("btnCollapseAllPart").onclick=function(){partExpandidos.clear();renderParticipantes();};
+$("btnExpandAllPart").onclick=function(){
+ S.participantes.forEach(function(p){partExpandidos.add(p);});
+ renderParticipantes();
+};
 $("btnAddPart").onclick=function(){
  if(S.participantes.length>=25){toast("Máximo de 25 participantes.");return;}
- S.participantes.push({nome:"",funcao:"Ajudante",empresa:S.empresa||"REP Engenharia",assinatura:null});
+ var novo={nome:"",funcao:"Ajudante",empresa:S.empresa||"REP Engenharia",assinatura:null};
+ S.participantes.push(novo);
+ partExpandidos.add(novo);
  salvar();renderParticipantes();renderPrevia();
+ var inp=document.querySelector("#partBody-"+(S.participantes.length-1)+' input[data-k="nome"]');
+ if(inp){inp.scrollIntoView({block:"center"});inp.focus();}
 };
 
 /* ===== Marcações (pre-marcadas SIM como nas fotos, alteraveis item a item) ===== */
